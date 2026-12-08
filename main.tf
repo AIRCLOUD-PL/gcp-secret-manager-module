@@ -10,18 +10,26 @@
 # `secrets[*].secret_value` is the one field in this module's whole surface that can
 # carry an actual secret value, so it gets special treatment:
 #
-#   1. It is wrapped in `sensitive(...)` the moment it is read out of var.secrets,
-#      in `local.secrets_guarded` below — before it is used anywhere else. Terraform
-#      tracks that mark on just that nested attribute path, not on the whole map, so:
-#        - `for_each` over `local.secrets_guarded` still works (Terraform forbids
-#          for_each over a value that is *itself* fully sensitive, which is exactly
-#          what happens if you put `sensitive = true` on the whole `secrets` variable
-#          block — it also makes every `for_each` in this module impossible. That is
-#          why `secrets` is NOT declared sensitive at the variable-block level).
+#   1. It is wrapped in `sensitive(...)` at the one place it is actually consumed:
+#      the `secret_data` argument of google_secret_manager_secret_version below.
+#      Terraform tracks that mark on just that resource argument, not on the whole
+#      `secrets` map, so:
+#        - `for_each` stays usable everywhere in this module (Terraform forbids
+#          for_each over a value that is itself fully sensitive, which is exactly
+#          what happens if `sensitive = true` is put on the whole `secrets` variable
+#          block — every for_each in this module, starting with the secret
+#          containers themselves, would stop working. That is why `secrets` is NOT
+#          declared sensitive at the variable-block level).
 #        - every other field of the same object (secret_id, labels, replication_policy,
-#          ...) stays un-tainted, so outputs built from them don't have to be marked
-#          `sensitive = true` either.
-#   2. Because the mark survives from local -> resource argument, Terraform redacts
+#          ...), used for the secret container and for outputs, stays un-tainted, so
+#          those outputs don't have to be marked `sensitive = true` either.
+#      (An earlier version of this module wrapped secret_value one step earlier, in a
+#      `locals` for-expression, before for_each ever saw it. That is equally valid
+#      Terraform and was verified to behave identically for the for_each/output
+#      concerns above — it was moved here only because Trivy 0.58.1 panics in its own
+#      HCL evaluator on a `for`-expression result that carries a sensitive mark, a bug
+#      that does not occur at the single resource-argument assignment used now.)
+#   2. Because the mark survives into the resource argument, Terraform redacts
 #      `secret_data` in plan/apply CLI output. The google provider's own schema also
 #      marks `secret_data` sensitive independently, so the value is protected twice
 #      over.
@@ -32,18 +40,9 @@
 #      silently leaking a value.
 
 locals {
-  # Mark secret_value sensitive right where it enters the module, scoped to just that
-  # nested attribute (see header comment above for why the whole variable isn't marked
-  # sensitive at the block level).
-  secrets_guarded = {
-    for name, s in var.secrets : name => merge(s, {
-      secret_value = s.secret_value == null ? null : sensitive(s.secret_value)
-    })
-  }
-
   # Only secrets with a non-null value get an initial google_secret_manager_secret_version.
   secrets_with_value = {
-    for name, s in local.secrets_guarded : name => s if s.secret_value != null
+    for name, s in var.secrets : name => s if s.secret_value != null
   }
 
   # Flatten secrets[*].iam_members (a per-secret list of {role, member}) into one
@@ -64,7 +63,7 @@ locals {
 # Secret containers
 # ---------------------------------------------------------------------------
 resource "google_secret_manager_secret" "this" {
-  for_each = local.secrets_guarded
+  for_each = var.secrets
 
   secret_id = each.value.secret_id
   project   = var.project_id
@@ -97,7 +96,7 @@ resource "google_secret_manager_secret_version" "this" {
   for_each = local.secrets_with_value
 
   secret      = google_secret_manager_secret.this[each.key].id
-  secret_data = each.value.secret_value
+  secret_data = sensitive(each.value.secret_value)
 }
 
 # ---------------------------------------------------------------------------

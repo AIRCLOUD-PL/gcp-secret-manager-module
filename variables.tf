@@ -22,8 +22,9 @@ variable "secrets" {
         pipeline immediately after `terraform apply`. NEVER put a real value in a
         .tf file or a committed .tfvars file: pass it in via an environment variable
         (TF_VAR_...), a CI secret, or a secrets backend. This field carries the most
-        sensitive data this module ever touches; see "Design notes" in README.md for
-        exactly how the module isolates it from for_each keys and from every output.
+        sensitive data this module ever touches; see the "Sensitive-value handling"
+        header comment in main.tf and "Security Features" in README.md for exactly
+        how the module isolates it from every output.
       - labels: arbitrary labels to attach to the secret.
       - iam_members: additive list of {role, member} pairs granting access to this
         specific secret, e.g. {role = "roles/secretmanager.secretAccessor", member =
