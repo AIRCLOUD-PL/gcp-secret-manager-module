@@ -26,7 +26,7 @@ Pin the module to a release tag:
 
 ```hcl
 module "secrets" {
-  source = "git::https://github.com/AIRCLOUD-PL/gcp-secret-manager-module.git?ref=v1.0.0"
+  source = "git::https://github.com/AIRCLOUD-PL/gcp-secret-manager-module.git?ref=v1.0.1"
 
   # required inputs
   project_id = "..."
@@ -38,7 +38,7 @@ All inputs and outputs are listed in the generated reference below ([Inputs](#in
 
 ```hcl
 module "secrets" {
-  source = "git::https://github.com/AIRCLOUD-PL/gcp-secret-manager-module.git?ref=v1.0.0"
+  source = "git::https://github.com/AIRCLOUD-PL/gcp-secret-manager-module.git?ref=v1.0.1"
 
   project_id = "my-project-123"
 
